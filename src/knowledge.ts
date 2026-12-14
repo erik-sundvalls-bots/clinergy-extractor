@@ -347,3 +347,102 @@ export function statistics(k: Knowledge) {
     bodyMapLocations,
   };
 }
+
+/**
+ * Form parts of generic ("incomplete") topics.
+ *
+ * Only complete topics get a form file, but the engine also builds a full form
+ * for an incomplete topic such as "rash", "paraesthesia" or "itching", with or
+ * without a body site. The parts of that form come from the topic's own
+ * concept: its visible features and criterial-link summaries, its form-link
+ * topics and its examinations. They are collected here without any
+ * site-dependent rows; the site-dependent parts are added when the form is
+ * opened at a body site (see the output README).
+ */
+export interface GenericTopicForm {
+  topic: string;
+  display: string;
+  category: string | null;
+  summaryType: string;
+  concept: string;
+  firstLayer: FormItem[];
+  moreLayer: FormItem[];
+  associatedSymptomsAndSigns: FormLink[];
+  diagnoses: FormLink[];
+  otherLinks: FormLink[];
+  examinations: FormExam[];
+  associatedSigns: string[];
+}
+
+export function assembleGenericTopics(k: Knowledge, resolver: Resolver): Record<string, GenericTopicForm> {
+  const out: Record<string, GenericTopicForm> = {};
+  const names = [...k.entities.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const name of names) {
+    const e = k.entities.get(name)!;
+    if (!/^incomplete\s+/i.test(e.category) || isFormTopic(e)) continue;
+    const firstLayer: FormItem[] = [];
+    const moreLayer: FormItem[] = [];
+    for (const r of k.features.get(name) ?? []) {
+      (r.layer === "more" ? moreLayer : firstLayer).push({ feature: r.feature, values: r.values });
+    }
+    for (const r of k.critLinks.get(name) ?? []) {
+      (r.layer === "more" ? moreLayer : firstLayer).push({ criterialLink: r.criterialLink, values: r.values });
+    }
+    const associatedSymptomsAndSigns: FormLink[] = [];
+    const diagnoses: FormLink[] = [];
+    const otherLinks: FormLink[] = [];
+    for (const item of e.links.formLinkTopics ?? []) {
+      const [concept, preposition = null, ...rest] = item.split(" ");
+      const loc = rest.length ? rest.join(" ") : null;
+      const be = k.entities.get(concept);
+      const cat = be ? categoryWord(be.category) : null;
+      const link: FormLink = {
+        item,
+        concept,
+        preposition,
+        location: loc,
+        preCoordinated: resolver.resolve(concept, loc),
+        category: be?.category ? cat : null,
+        summaryType: be?.summaryType ?? null,
+      };
+      if (cat === "symptom" || cat === "sign") associatedSymptomsAndSigns.push(link);
+      else if (cat === "disease") diagnoses.push(link);
+      else otherLinks.push(link);
+    }
+    const examinations: FormExam[] = [];
+    for (const x of e.links.exams ?? []) {
+      const ex = k.exams.get(x);
+      examinations.push({
+        exam: x,
+        perSide: ex?.lateral ? ["left", "right"] : null,
+        signs: ex?.signs0 ?? [],
+        subExams: ex?.subExams ?? [],
+      });
+    }
+    out[name] = {
+      topic: name,
+      display: e.display || name,
+      category: e.category ? categoryWord(e.category) : null,
+      summaryType: e.summaryType && e.summaryType !== "No Summary" ? e.summaryType : "AbsentPresent",
+      concept: `concepts.yaml#${name}`,
+      firstLayer,
+      moreLayer,
+      associatedSymptomsAndSigns,
+      diagnoses,
+      otherLinks,
+      examinations,
+      associatedSigns: e.links.assocSigns ?? [],
+    };
+  }
+  return out;
+}
+
+/** Sublocation lists of body sites, from each location concept's own sublocations. */
+export function locationSublocations(k: Knowledge): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const name of [...k.sublocations.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const values = k.sublocations.get(name)?.values ?? [];
+    if (values.length) out[name] = [...values];
+  }
+  return out;
+}
