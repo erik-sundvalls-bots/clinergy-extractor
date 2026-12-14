@@ -72,6 +72,8 @@ out/
   model.yaml                        model version, counts, global lists
   forms/<category>/<Topic>.yaml     one data-entry form per topic (symptom, sign, disease, ...)
   forms/index.yaml                  topic -> form file, display text, category
+  generic-topics.yaml               form parts of generic ("incomplete") topics, which have no form file
+  location-sublocations.yaml        sublocation lists of body sites, keyed by location concept
   concepts.yaml                     every named concept: ids, display text, category, supertypes, form path, visible
                                     features, laterality and sub-locations
   concept-links.yaml                raw per-concept engine query results (links, sanctions), for concepts that have any

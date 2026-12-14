@@ -58,7 +58,7 @@ Deno.test("cli: synthetic zip + --dumps writes the YAML tree", async () => {
   // one file per form plus a fixed set of lookup files
   let files = 0;
   for await (const _ of walk(`${tmp}/out`)) files++;
-  assertEquals(files, 4 + 11 + 1); // forms + lookup files + one picture
+  assertEquals(files, 4 + 13 + 1); // forms + lookup files (incl. generic topics, location sublocations) + one picture
   const header = (await Deno.readTextFile(`${tmp}/out/forms/index.yaml`)).split("\n").slice(0, 5).join("\n");
   assert(header.includes("Semantic Technologies") && header.includes("model test_1"));
   await Deno.remove(tmp, { recursive: true });

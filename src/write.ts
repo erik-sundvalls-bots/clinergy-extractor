@@ -9,9 +9,11 @@ import type { ImageSet } from "./images.ts";
 import type { MapLocation } from "./parse.ts";
 import {
   assembleForm,
+  assembleGenericTopics,
   categoryWord,
   isFormTopic,
   type Knowledge,
+  locationSublocations,
   Resolver,
   statistics,
   supersOf,
@@ -112,6 +114,29 @@ export async function writeOutput(k: Knowledge, outDir: string, prov: Provenance
     );
   }
   await write("forms/index.yaml", formIndex, "Index of form topics (concepts with category 'Complete ...')");
+
+  // ---- generic ("incomplete") topics and location sublocations ------------------
+  const genericTopics = assembleGenericTopics(k, resolver);
+  await write(
+    "generic-topics.yaml",
+    genericTopics,
+    "Form parts of generic ('incomplete') topics, keyed by concept name",
+    [
+      "Incomplete concepts have no form file, but the engine builds a full form for them, with or without a body site.",
+      "Each entry lists the topic's own parts: firstLayer / moreLayer from its visible features and criterial-link",
+      "summaries, its form-link topics split into associatedSymptomsAndSigns, diagnoses and otherLinks, its examinations,",
+      "and associatedSigns (signs the engine adds to the site examination for this topic).",
+      "Site-dependent rows (laterality, sublocation, locating or dropping links, site examinations) are added when the",
+      "form is opened at a body site; see 'Generic topics at a body site' in README.md.",
+    ],
+  );
+  const siteSublocations = locationSublocations(k);
+  await write(
+    "location-sublocations.yaml",
+    siteSublocations,
+    "Sublocation lists of body sites, keyed by location concept",
+    ["Same lists as concepts.yaml <location>.sublocations.values, collected for locations that have sublocations."],
+  );
 
   // ---- concepts: one lookup file for the core facts, one for raw query results ---
   const concepts: Record<string, unknown> = {};
@@ -261,6 +286,8 @@ ${s.visibleFeatureRows} visible form items on ${s.conceptsWithVisibleFeatures} c
 |---|---|
 | \`forms/<category>/<Topic>.yaml\` | one data-entry form per topic: first-layer and ">>" items in order with their curated values, inheritance flags, associated symptoms/signs, diagnoses, examinations |
 | \`forms/index.yaml\` | form topics with display text and file path |
+| \`generic-topics.yaml\` | form parts of generic ("incomplete") topics such as rash, paraesthesia or itching, which have no form file |
+| \`location-sublocations.yaml\` | sublocation lists of body sites, keyed by location concept |
 | \`concepts.yaml\` | every named concept, keyed by name: ids, display text, category, supertypes, visibility rows, form path |
 | \`concept-links.yaml\` | raw per-concept query results (candidate attributes, sanctions, links) |
 | \`exams.yaml\` | the examination tree: signs, sub-exams, linked symptoms, laterality |
@@ -270,5 +297,33 @@ ${s.visibleFeatureRows} visible form items on ${s.conceptsWithVisibleFeatures} c
 | \`topic-lists.yaml\` | short quick-pick lists (common topics, symptoms, ...) |
 | \`search-space.yaml\` | the type-ahead search index |
 | \`model.yaml\` | counts and global lists |
+
+## Generic topics at a body site
+
+\`forms/\` holds one file per complete topic. A generic ("incomplete") topic such as \`RashSymptom\`,
+\`ParaesthesiaSymptom\` or \`ItchingSymptom\` has no form file, yet the program opens a full form for it.
+\`generic-topics.yaml\` and \`location-sublocations.yaml\` give the parts needed to build that form.
+The rule, as observed from the engine's form builder (topic plus location):
+
+1. If the site has a site-specific complete topic for the generic topic (thumb + pain -> thumb pain),
+   that topic's form is used.
+2. Otherwise the generic topic keeps its own identity and the form is assembled:
+   - the title is the topic located at the site ("Rash on thumb", "Paraesthesia in lip");
+   - descriptors are the entry's \`firstLayer\` and \`moreLayer\`;
+   - a laterality row is added first when the site is sided (\`concepts.yaml\` <site>.laterality), and a
+     Sublocation row when the site has sublocations (\`location-sublocations.yaml\`). This depends only on
+     the site, not on the topic's \`showSubLocations\` flag;
+   - associated symptoms/signs and diagnoses come from the entry's links. A linked incomplete concept
+     that can be located at the site (it has a locative link to it in \`concept-links.yaml\`) is qualified
+     by the site ("numbness of thumb", "eczema on thumb"). A linked incomplete concept that has locative
+     links but none to this site is left out ("acne" on the rash form at the thumb). Complete concepts
+     stay as they are ("pyrexia", "measles");
+   - examinations are the site's examination(s), split into left/right when the examination is lateral,
+     with the entry's \`associatedSigns\` added, followed by the entry's own \`examinations\`.
+3. Without a site, the entry is used as it is, without the site-dependent parts.
+
+The same data is published as the \`genericTopics\` and \`locationSublocations\` sections of the remake's
+generated \`forms.json\`. That JSON adds presentation fields to rows (captions, quantity units) that are
+not in the YAML; the structure is the same.
 `;
 }
